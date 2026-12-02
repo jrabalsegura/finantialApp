@@ -5,6 +5,19 @@ set -eu
 
 cd "$(dirname "$0")/../.."
 
+# Un solo despliegue a la vez: dos en paralelo se pisan al mover la etiqueta
+# `current` y el último en terminar deja su imagen, aunque sea la más antigua.
+# `make deploy` ya toma este mismo bloqueo antes del `git pull` y lo indica con
+# FINANCIAL_APP_DEPLOY_LOCKED=1; si se lanza el script a mano, lo toma aquí.
+if [ "${FINANCIAL_APP_DEPLOY_LOCKED:-}" != 1 ]; then
+  lock_file="$(git rev-parse --absolute-git-dir)/financial-app-deploy.lock"
+  exec 9>"$lock_file"
+  if ! flock --nonblock 9; then
+    echo "Ya hay otro despliegue en curso en este servidor; espera a que termine." >&2
+    exit 75
+  fi
+fi
+
 release=$(git rev-parse --short=12 HEAD)
 database=/var/lib/financial-app/data/financial.db
 backup_dir=/var/backups/financial-app
