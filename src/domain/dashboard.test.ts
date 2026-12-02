@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   calculateCategoryTotals,
   calculateDashboardNetWorthVariation,
+  calculateExcludedMonthTotals,
   calculateProjectedMonthlyCashflow,
   type PendingRecurringOccurrenceForDashboard
 } from "./dashboard";
@@ -119,3 +120,22 @@ function transaction(
     affectsPersonalIncome
   };
 }
+
+test("suma por tipo los movimientos que quedan fuera del objetivo del mes", () => {
+  const totals = calculateExcludedMonthTotals([
+    { amount: 300, type: "expense", weeklyBudgetImpactScope: "exclude_weekly_and_monthly" },
+    { amount: "0.1", type: "reimbursable_expense", weeklyBudgetImpactScope: "exclude_weekly_and_monthly" },
+    { amount: "0.2", type: "expense", weeklyBudgetImpactScope: "exclude_weekly_and_monthly" },
+    { amount: 50, type: "expense", weeklyBudgetImpactScope: "exclude_weekly_expense" },
+    { amount: 20, type: "expense", weeklyBudgetImpactScope: "normal" },
+    { amount: 1000, type: "income", weeklyBudgetImpactScope: "include_weekly_and_monthly_income" },
+    { amount: 200, type: "income", weeklyBudgetImpactScope: "exclude_weekly_and_monthly" },
+    { amount: 500, type: "transfer", weeklyBudgetImpactScope: "exclude_weekly_and_monthly" },
+    { amount: 80, type: "income", weeklyBudgetImpactScope: "normal", recurringOccurrence: null },
+    { amount: 2500, type: "income", weeklyBudgetImpactScope: "normal", recurringOccurrence: { id: "nomina" } },
+    { amount: 40, type: "reimbursement_income", weeklyBudgetImpactScope: "normal" },
+    { amount: 900, type: "transfer", weeklyBudgetImpactScope: "normal" }
+  ]);
+
+  assert.deepEqual(totals, { count: 6, expense: 300.3, income: 280, other: 500 });
+});

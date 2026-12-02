@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CategoryTotal } from "@/domain/dashboard";
+import type { CategoryTotal, ExcludedMonthTotals } from "@/domain/dashboard";
 import { currencyFormatter } from "@/lib/formatters";
 
 export function MetricCard({
@@ -29,6 +29,41 @@ export function MetricCard({
       </p>
       <p className="mt-2 text-xs leading-5 text-muted">{helper}</p>
     </div>
+  );
+}
+
+export function ExcludedMonthCard({
+  href,
+  totals
+}: {
+  href: string;
+  totals: ExcludedMonthTotals;
+}) {
+  return (
+    <Link
+      className="block rounded-lg border border-line bg-white p-4 shadow-xs transition hover:border-amber-200 hover:bg-amber-50/40"
+      href={href}
+    >
+      <p className="text-sm font-medium text-muted">Excluido del mes</p>
+      <div className="mt-2 grid gap-1">
+        <p className="amount-text text-xl font-semibold text-rose-700">
+          -{currencyFormatter.format(totals.expense)}
+          <span className="ml-2 text-xs font-medium text-muted">gastos</span>
+        </p>
+        <p className="amount-text text-xl font-semibold text-emerald-700">
+          +{currencyFormatter.format(totals.income)}
+          <span className="ml-2 text-xs font-medium text-muted">ingresos</span>
+        </p>
+      </div>
+      <p className="mt-2 text-xs leading-5 text-muted">
+        {totals.count} {totals.count === 1 ? "movimiento" : "movimientos"}
+        {totals.other > 0
+          ? ` · otros ${currencyFormatter.format(totals.other)}`
+          : ""}{" "}
+        fuera del objetivo semanal ·{" "}
+        <span className="font-semibold text-accent">Ver</span>
+      </p>
+    </Link>
   );
 }
 

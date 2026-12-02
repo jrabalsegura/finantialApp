@@ -171,3 +171,79 @@ export function calculateProjectedMonthlyCashflow({
 function formatCloseMonth(close: { month: number; year: number }): string {
   return `${String(close.month).padStart(2, "0")}/${close.year}`;
 }
+
+export type ExcludedMonthTransaction = {
+  amount: MoneyValue;
+  recurringOccurrence?: { id: string } | null;
+  type: TransactionType;
+  weeklyBudgetImpactScope: string;
+};
+
+export type ExcludedMonthTotals = {
+  count: number;
+  expense: number;
+  income: number;
+  other: number;
+};
+
+/**
+ * Movimientos que quedan fuera del objetivo semanal y mensual:
+ * - los marcados como "Excluir de semana y mes" (gastos, transferencias…);
+ * - los ingresos puntuales con "No contar en objetivo semanal" (scope
+ *   `normal`). Los ingresos fijos confirmados no entran: el objetivo los
+ *   calcula desde su regla recurrente.
+ * Los gastos incluyen los reembolsables; "other" agrupa transferencias y
+ * demás tipos.
+ */
+export function isExcludedFromMonth(
+  transaction: Omit<ExcludedMonthTransaction, "amount">
+): boolean {
+  if (transaction.weeklyBudgetImpactScope === "exclude_weekly_and_monthly") {
+    return true;
+  }
+
+  return (
+    transaction.type === "income" &&
+    transaction.weeklyBudgetImpactScope === "normal" &&
+    !transaction.recurringOccurrence
+  );
+}
+
+export function calculateExcludedMonthTotals(
+  transactions: ExcludedMonthTransaction[]
+): ExcludedMonthTotals {
+  let count = 0;
+  let expense = 0;
+  let income = 0;
+  let other = 0;
+
+  for (const transaction of transactions) {
+    if (!isExcludedFromMonth(transaction)) {
+      continue;
+    }
+
+    const amount = toMoneyNumber(transaction.amount);
+    count += 1;
+
+    if (
+      transaction.type === "expense" ||
+      transaction.type === "reimbursable_expense"
+    ) {
+      expense += amount;
+    } else if (
+      transaction.type === "income" ||
+      transaction.type === "reimbursement_income"
+    ) {
+      income += amount;
+    } else {
+      other += amount;
+    }
+  }
+
+  return {
+    count,
+    expense: toMoneyNumber(expense),
+    income: toMoneyNumber(income),
+    other: toMoneyNumber(other)
+  };
+}

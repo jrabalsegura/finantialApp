@@ -1,6 +1,7 @@
 import {
   calculateCategoryTotals,
   calculateDashboardNetWorthVariation,
+  calculateExcludedMonthTotals,
   calculateProjectedMonthlyCashflow
 } from "@/domain/dashboard";
 import {
@@ -83,7 +84,9 @@ export async function getDashboardData(referenceDate: Date = new Date()) {
         affectsPersonalExpense: true,
         affectsPersonalIncome: true,
         affectsMonthlySavings: true,
-        affectsNetWorth: true
+        affectsNetWorth: true,
+        weeklyBudgetImpactScope: true,
+        recurringOccurrence: { select: { id: true } }
       }
     }),
     prisma.reimbursement.findMany({
@@ -205,6 +208,7 @@ export async function getDashboardData(referenceDate: Date = new Date()) {
     monthlyIncome: projectedMonthlyCashflow.income,
     monthlyExpense: projectedMonthlyCashflow.expense,
     actualMonthlyExpense,
+    excludedMonthTotals: calculateExcludedMonthTotals(monthlyTransactions),
     monthlySavings: projectedMonthlyCashflow.savings,
     pendingReimbursements: calculatePendingReimbursements(reimbursements),
     assignedSavings: calculateAssignedSavings(manualSavingsBuckets),

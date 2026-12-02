@@ -8,6 +8,7 @@ import { SavingsGoalProgress } from "./components/SavingsGoalProgress";
 import {
   CategoryBreakdownPanel,
   DistributionPanel,
+  ExcludedMonthCard,
   MetricCard,
   NetWorthVariationCard
 } from "./components/dashboard/DashboardPanels";
@@ -39,6 +40,7 @@ export default async function Home() {
     monthlyIncome,
     monthlyExpense,
     actualMonthlyExpense,
+    excludedMonthTotals,
     monthlySavings,
     pendingReimbursements,
     assignedSavings,
@@ -209,7 +211,7 @@ export default async function Home() {
               <NetWorthVariationCard variation={netWorthVariation} />
             </section>
 
-            <section className="grid gap-3 sm:grid-cols-3">
+            <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard
                 label="Pendientes de cobrar"
                 value={pendingReimbursements.totalPending}
@@ -225,6 +227,10 @@ export default async function Home() {
                 tone="negative"
                 value={actualMonthlyExpense}
                 helper="Solo movimientos confirmados"
+              />
+              <ExcludedMonthCard
+                href="/transactions?filtro=excluidos"
+                totals={excludedMonthTotals}
               />
             </section>
 

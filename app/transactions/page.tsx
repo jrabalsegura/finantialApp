@@ -16,17 +16,46 @@ import {
   shortDateFormatter as dateFormatter
 } from "@/lib/formatters";
 import { formatPlainAmount } from "@/domain/money";
+import {
+  calculateExcludedMonthTotals,
+  isExcludedFromMonth
+} from "@/domain/dashboard";
+import { getMonthDateRange } from "@/domain/financial-calculations";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
-export default async function RecentTransactionsPage() {
+export default async function RecentTransactionsPage({
+  searchParams
+}: {
+  searchParams: Promise<{ filtro?: string }>;
+}) {
   await requireCurrentUser();
+  const query = await searchParams;
+  const showOnlyExcluded = query.filtro === "excluidos";
+  const today = new Date();
   const {
     accounts,
     categories,
     savingsBuckets: manualSavingsBuckets,
-    recentTransactions
-  } = await getRecentTransactionsData();
+    recentTransactions: allRecentTransactions
+  } = await getRecentTransactionsData(today);
+  const currentMonthRange = getMonthDateRange(
+    today.getFullYear(),
+    today.getMonth() + 1
+  );
+  const excludedMonthTransactions = allRecentTransactions.filter(
+    (transaction) =>
+      isExcludedFromMonth(transaction) &&
+      transaction.date >= currentMonthRange.start &&
+      transaction.date < currentMonthRange.end
+  );
+  const excludedTotals = calculateExcludedMonthTotals(
+    excludedMonthTransactions
+  );
+  const recentTransactions = showOnlyExcluded
+    ? excludedMonthTransactions
+    : allRecentTransactions;
 
   return (
     <main className="min-h-screen px-4 py-5 sm:px-8 sm:py-8">
@@ -44,10 +73,64 @@ export default async function RecentTransactionsPage() {
         </header>
 
         <section className="rounded-lg border border-line bg-white shadow-xs">
-          <div className="border-b border-line px-4 py-3 sm:px-5">
-            <h2 className="text-lg font-semibold text-ink">
-              {recentTransactions.length} movimientos
-            </h2>
+          <div className="grid gap-3 border-b border-line px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center sm:px-5">
+            <div>
+              <h2 className="text-lg font-semibold text-ink">
+                {recentTransactions.length}{" "}
+                {showOnlyExcluded
+                  ? recentTransactions.length === 1
+                    ? "movimiento excluido del mes"
+                    : "movimientos excluidos del mes"
+                  : "movimientos"}
+              </h2>
+              {showOnlyExcluded ? (
+                <p className="mt-1 text-sm text-muted">
+                  Fuera del objetivo semanal y mensual: gastos{" "}
+                  <span className="amount-text font-semibold text-rose-700">
+                    {currencyFormatter.format(excludedTotals.expense)}
+                  </span>
+                  {" · "}ingresos{" "}
+                  <span className="amount-text font-semibold text-emerald-700">
+                    {currencyFormatter.format(excludedTotals.income)}
+                  </span>
+                  {excludedTotals.other > 0 ? (
+                    <>
+                      {" · "}otros{" "}
+                      <span className="amount-text font-semibold text-ink">
+                        {currencyFormatter.format(excludedTotals.other)}
+                      </span>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+            </div>
+            <nav
+              aria-label="Filtrar movimientos"
+              className="inline-flex rounded-lg border border-line bg-surface p-1 text-sm font-medium"
+            >
+              <Link
+                aria-current={showOnlyExcluded ? undefined : "page"}
+                className={`rounded-md px-3 py-1.5 ${
+                  showOnlyExcluded
+                    ? "text-muted hover:text-ink"
+                    : "bg-white text-ink shadow-xs"
+                }`}
+                href="/transactions"
+              >
+                Todos
+              </Link>
+              <Link
+                aria-current={showOnlyExcluded ? "page" : undefined}
+                className={`rounded-md px-3 py-1.5 ${
+                  showOnlyExcluded
+                    ? "bg-white text-ink shadow-xs"
+                    : "text-muted hover:text-ink"
+                }`}
+                href="/transactions?filtro=excluidos"
+              >
+                Excluidos del mes ({excludedTotals.count})
+              </Link>
+            </nav>
           </div>
 
           {recentTransactions.length > 0 ? (
@@ -88,13 +171,9 @@ export default async function RecentTransactionsPage() {
                           <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">
                             {getRecurringBudgetBadgeLabel(transaction.type)}
                           </span>
-                        ) : getWeeklyBudgetImpactBadgeLabel(
-                            transaction.weeklyBudgetImpactScope
-                          ) ? (
+                        ) : getWeeklyBudgetImpactBadgeLabel(transaction) ? (
                           <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">
-                            {getWeeklyBudgetImpactBadgeLabel(
-                              transaction.weeklyBudgetImpactScope
-                            )}
+                            {getWeeklyBudgetImpactBadgeLabel(transaction)}
                           </span>
                         ) : null}
                       </div>
@@ -319,7 +398,9 @@ export default async function RecentTransactionsPage() {
             </ul>
           ) : (
             <div className="px-4 py-8 text-sm text-muted sm:px-5">
-              Todavía no hay movimientos registrados.
+              {showOnlyExcluded
+                ? "No hay movimientos excluidos este mes."
+                : "Todavía no hay movimientos registrados."}
             </div>
           )}
         </section>
@@ -407,10 +488,20 @@ function formatMovementAmount(
   return currencyFormatter.format(amount);
 }
 
-function getWeeklyBudgetImpactBadgeLabel(
-  scope: WeeklyBudgetImpactScope
-): string | null {
-  return WEEKLY_BUDGET_IMPACT_SCOPE_BADGE_LABELS[scope];
+function getWeeklyBudgetImpactBadgeLabel(transaction: {
+  type: TransactionType;
+  weeklyBudgetImpactScope: WeeklyBudgetImpactScope;
+}): string | null {
+  if (
+    transaction.type === "income" &&
+    transaction.weeklyBudgetImpactScope === "normal"
+  ) {
+    return "Fuera del objetivo semanal";
+  }
+
+  return WEEKLY_BUDGET_IMPACT_SCOPE_BADGE_LABELS[
+    transaction.weeklyBudgetImpactScope
+  ];
 }
 
 function getRecurringBudgetBadgeLabel(type: TransactionType): string {
