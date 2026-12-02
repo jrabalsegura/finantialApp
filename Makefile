@@ -40,12 +40,13 @@ container-down:
 	$(CONTAINER_ENV) docker compose down
 
 # Despliega origin/main en producción. Pide la contraseña de sudo del servidor.
+# Un bloqueo en el servidor impide dos despliegues a la vez (ver update.sh).
 deploy:
 	@test "$$(git rev-parse --abbrev-ref HEAD)" = main || (echo "Despliega desde la rama main." && exit 2)
 	@test -z "$$(git status --porcelain)" || (echo "Hay cambios sin commitear." && exit 2)
 	git fetch origin main
 	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" || (echo "main local no coincide con origin/main: haz push o pull primero." && exit 2)
-	ssh -t $(DEPLOY_HOST) 'cd $(DEPLOY_DIR) && git pull --ff-only origin main && deploy/scripts/update.sh'
+	ssh -t $(DEPLOY_HOST) 'cd $(DEPLOY_DIR) && flock --nonblock --conflict-exit-code 75 .git/financial-app-deploy.lock env FINANCIAL_APP_DEPLOY_LOCKED=1 sh -c "git pull --ff-only origin main && deploy/scripts/update.sh"; status=$$?; [ $$status -ne 75 ] || echo "Ya hay otro despliegue en curso en el servidor; espera a que termine." >&2; exit $$status'
 
 BACKUP_AGENT := $(HOME)/Library/LaunchAgents/com.financial-app.backup-pull.plist
 

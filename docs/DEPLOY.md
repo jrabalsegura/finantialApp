@@ -486,8 +486,9 @@ make container-check
 make deploy         # pide la contraseña de sudo del servidor
 ```
 
-`make deploy` se conecta a `remote`, hace `git pull --ff-only origin main` en
-`/var/www/financial-app` y ejecuta
+`make deploy` se conecta a `remote`, toma el bloqueo de despliegue
+(`.git/financial-app-deploy.lock`, con `flock`), hace
+`git pull --ff-only origin main` en `/var/www/financial-app` y ejecuta
 [`deploy/scripts/update.sh`](../deploy/scripts/update.sh), que:
 
 1. construye `localhost/financial-app:<commit>` sin parar el servicio;
@@ -496,6 +497,13 @@ make deploy         # pide la contraseña de sudo del servidor
    integridad;
 3. mueve `current` a `rollback` y la imagen nueva a `current`;
 4. reinstala el Quadlet, reinicia y pasa el smoke test local y público.
+
+Solo puede haber un despliegue a la vez. Si lanzas otro mientras el primero
+sigue construyendo, el segundo termina enseguida con "Ya hay otro despliegue
+en curso" (código 75) sin tocar nada: espera a que acabe el primero y vuelve a
+lanzarlo. Sin el bloqueo, el último en terminar dejaba su imagen como
+`current` aunque fuera la del commit más antiguo. `update.sh` lanzado a mano en
+el servidor toma el mismo bloqueo.
 
 La plantilla nginx no se reinstala en actualizaciones normales porque Certbot
 administra la copia operativa.
